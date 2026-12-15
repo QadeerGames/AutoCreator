@@ -22,6 +22,9 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Show project files
+        run: ls -la
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -37,7 +40,18 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
       - name: Build debug APK
-        run: gradle assembleDebug --stacktrace
+        run: gradle assembleDebug --console=plain 2>&1 | tee build.log
+        shell: bash
+
+      - name: Show error summary
+        if: failure()
+        run: |
+          {
+            echo "## Build error"
+            echo '```'
+            grep -n -A25 -E "What went wrong|FAILURE:|error:|e: " build.log | head -80
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -45,3 +59,10 @@ jobs:
           name: AutoCreator-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - name: Upload build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
