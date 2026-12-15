@@ -9,10 +9,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -21,9 +17,6 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-
-      - name: Show project files
-        run: ls -la
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -34,24 +27,27 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 8.7
+          gradle-version: 8.9
 
       - name: Accept Android SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
       - name: Build debug APK
-        run: gradle assembleDebug --console=plain 2>&1 | tee build.log
-        shell: bash
-
-      - name: Show error summary
-        if: failure()
+        shell: bash {0}
         run: |
-          {
-            echo "## Build error"
-            echo '```'
-            grep -n -A25 -E "What went wrong|FAILURE:|error:|e: " build.log | head -80
-            echo '```'
-          } | tee -a "$GITHUB_STEP_SUMMARY"
+          gradle assembleDebug --console=plain --no-daemon > build.log 2>&1
+          code=$?
+          if [ $code -ne 0 ]; then
+            echo "================ BUILD FAILED: ASLI ERROR ================"
+            grep -n -A12 -E "What went wrong|error:|^e: " build.log | head -60
+            echo "================ LOG KA AKHRI HISSA ================"
+            tail -n 40 build.log
+            msg=$(grep -A6 "What went wrong" build.log | head -8 | tr '\n' ' ')
+            [ -z "$msg" ] && msg=$(tail -n 8 build.log | tr '\n' ' ')
+            echo "::error title=Gradle build failed::$msg"
+            exit $code
+          fi
+          tail -n 5 build.log
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
